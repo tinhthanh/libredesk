@@ -661,6 +661,11 @@ func (m *Manager) InsertMessage(message *models.Message) error {
 	if !message.IsContinuityMessage() {
 		// Hide CSAT message content as it contains a public link to the survey.
 		lastMessage := message.TextContent
+		// An omnichannel quoted reply starts with the quoted message: preview only the reply, like a customer's
+		// quoted reply, not "Author: quoted text" followed by it.
+		if reply, ok := omniReplyBody(message.Content); ok {
+			lastMessage = stringutil.HTML2Text(reply)
+		}
 		if message.HasCSAT() {
 			lastMessage = "Please rate your experience with us"
 		}
@@ -1578,4 +1583,17 @@ func (m *Manager) emailFromAddress(inb inbox.Inbox, message models.Message) stri
 	}
 	addr.Name = name
 	return addr.String()
+}
+
+// omniReplyQuote is the quote block the omnichannel inbox puts before a reply (omni-core quoteHTML):
+// <blockquote data-reply-uuid="…"><p>Author: text</p></blockquote>.
+var omniReplyQuote = regexp.MustCompile(`(?s)^\s*<blockquote data-reply-uuid="[^"]*">.*?</blockquote>`)
+
+// omniReplyBody returns the reply without its leading quote block; ok is false when there is none.
+func omniReplyBody(content string) (string, bool) {
+	loc := omniReplyQuote.FindStringIndex(content)
+	if loc == nil {
+		return "", false
+	}
+	return content[loc[1]:], true
 }

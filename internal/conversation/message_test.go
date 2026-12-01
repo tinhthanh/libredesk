@@ -3,6 +3,8 @@ package conversation
 import (
 	"strings"
 	"testing"
+
+	"github.com/abhinavxd/libredesk/internal/stringutil"
 )
 
 const testUUID = "d0355103-455f-4c7d-b9c7-86e9254fe119"
@@ -594,4 +596,25 @@ func TestRewriteInlineImagesToCID(t *testing.T) {
 			t.Errorf("expected 0 URL-form UUIDs after rewrite, got %v", leftover)
 		}
 	})
+}
+
+func TestOmniReplyBody(t *testing.T) {
+	// An agent quoted reply from the omnichannel inbox (content as seen on app-dev, 01/12/2026).
+	content := `<blockquote data-reply-uuid="9b1c"><p>Huỳnh Tính Thành: [omi test M1] Văn bản thường kèm emoji 😀</p></blockquote><p>[omi test VM10] VetGo trả lời trích dẫn M1</p>`
+	body, ok := omniReplyBody(content)
+	if !ok {
+		t.Fatal("expected a reply quote")
+	}
+	if got := strings.TrimSpace(stringutil.HTML2Text(body)); got != "[omi test VM10] VetGo trả lời trích dẫn M1" {
+		t.Fatalf("preview = %q", got)
+	}
+	for _, c := range []string{
+		`<p>không có trích dẫn</p>`,
+		`<blockquote><p>email cũ</p></blockquote><p>trả lời</p>`, // email quote: unchanged
+		`<p>a</p><blockquote data-reply-uuid="x"><p>b</p></blockquote>`,
+	} {
+		if _, ok := omniReplyBody(c); ok {
+			t.Fatalf("unexpected quote in %q", c)
+		}
+	}
 }
