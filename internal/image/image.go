@@ -11,6 +11,8 @@ import (
 
 	"github.com/disintegration/imaging"
 	"github.com/gabriel-vasile/mimetype"
+	// WebP decoder for image.Decode (imaging.Decode): photos from messaging apps are often WebP.
+	_ "golang.org/x/image/webp"
 )
 
 const (
@@ -25,7 +27,7 @@ const (
 )
 
 var (
-	Exts         = []string{"gif", "png", "jpg", "jpeg"}
+	Exts         = []string{"gif", "png", "jpg", "jpeg", "webp"}
 	DefThumbSize = 150
 	ThumbPrefix  = "thumb_"
 )
@@ -44,7 +46,7 @@ func IsImageByContent(r io.ReadSeeker) bool {
 		return false
 	}
 	switch mtype.String() {
-	case "image/png", "image/jpeg", "image/gif":
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
 		return true
 	}
 	return false
