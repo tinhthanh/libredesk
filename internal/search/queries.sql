@@ -49,3 +49,20 @@ WHERE type = 'contact'
 AND deleted_at IS NULL
 AND email ILIKE '%' || $1 || '%'
 LIMIT 15;
+
+-- name: search-conversation-messages
+-- omni: "Tìm tin nhắn" trong một hội thoại (như Zalo, Messenger), mới nhất trước.
+SELECT
+    m.uuid,
+    m.created_at,
+    m.type,
+    m.private,
+    LEFT(m.text_content, 200) AS text_content
+FROM conversation_messages m
+    JOIN conversations c ON m.conversation_id = c.id
+WHERE c.uuid = $1
+    AND m.type != 'activity'
+    AND m.text_content ILIKE '%' || $2 || '%'
+ORDER BY m.created_at DESC
+LIMIT 50;
+

@@ -23,6 +23,15 @@ type MessageResult struct {
 	ConversationStatus          string    `db:"conversation_status" json:"conversation_status"`
 }
 
+// ConversationMessageResult is a message found in one conversation (omni "Tìm tin nhắn").
+type ConversationMessageResult struct {
+	UUID        string    `db:"uuid" json:"uuid"`
+	CreatedAt   time.Time `db:"created_at" json:"created_at"`
+	Type        string    `db:"type" json:"type"`
+	Private     bool      `db:"private" json:"private"`
+	TextContent string    `db:"text_content" json:"text_content"`
+}
+
 type ContactResult struct {
 	ID             int         `db:"id" json:"id"`
 	CreatedAt      time.Time   `db:"created_at" json:"created_at"`

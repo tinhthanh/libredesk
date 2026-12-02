@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	amodels "github.com/abhinavxd/libredesk/internal/auth/models"
 	"github.com/abhinavxd/libredesk/internal/envelope"
@@ -11,6 +13,8 @@ import (
 
 const (
 	minSearchQueryLength = 3
+	// minConversationSearchLength: "Tìm tin nhắn" trong một hội thoại (omni).
+	minConversationSearchLength = 2
 )
 
 // handleSearchConversations searches conversations based on the query.
@@ -67,6 +71,32 @@ func handleSearchMessages(r *fastglue.Request) error {
 		}
 	}
 	return r.SendEnvelope(out)
+}
+
+// handleSearchConversationMessages searches the messages of one conversation the agent can access
+// (omni: "Tìm tin nhắn" in the VetGo inbox, like Zalo and Messenger).
+func handleSearchConversationMessages(r *fastglue.Request) error {
+	app := r.Context.(*App)
+	auser, _ := r.RequestCtx.UserValue("user").(amodels.User)
+	// Trong một hội thoại từ ngắn ("bé", "8h") cũng đáng tìm: tối thiểu 2 ký tự (rune), không phải 3 như tìm toàn hệ thống.
+	q := strings.TrimSpace(string(r.RequestCtx.QueryArgs().Peek("query")))
+	if utf8.RuneCountInString(q) < minConversationSearchLength {
+		return sendErrorEnvelope(r, envelope.NewError(envelope.InputError,
+			app.i18n.Ts("search.minQueryLength", "length", fmt.Sprintf("%d", minConversationSearchLength)), nil))
+	}
+	uuid := r.RequestCtx.UserValue("uuid").(string)
+	user, err := app.user.GetAgentCachedOrLoad(auser.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	if _, err := enforceConversationAccess(app, uuid, user); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	results, err := app.search.ConversationMessages(uuid, q)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(results)
 }
 
 // handleSearchContacts searches contacts based on the query.
