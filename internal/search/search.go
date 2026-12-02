@@ -37,6 +37,7 @@ type queries struct {
 	SearchConversationsByContactEmail *sqlx.Stmt `query:"search-conversations-by-contact-email"`
 	SearchMessages                    *sqlx.Stmt `query:"search-messages"`
 	SearchContacts                    *sqlx.Stmt `query:"search-contacts"`
+	SearchConversationMessages        *sqlx.Stmt `query:"search-conversation-messages"`
 }
 
 // New creates a new search manager
@@ -69,6 +70,16 @@ func (s *Manager) Messages(query string) ([]models.MessageResult, error) {
 	var results = make([]models.MessageResult, 0)
 	if err := s.q.SearchMessages.Select(&results, query); err != nil {
 		s.lo.Error("error searching messages", "error", err)
+		return nil, envelope.NewError(envelope.GeneralError, s.i18n.T("globals.messages.somethingWentWrong"), nil)
+	}
+	return results, nil
+}
+
+// ConversationMessages searches the messages of one conversation (newest first, at most 50).
+func (s *Manager) ConversationMessages(conversationUUID, query string) ([]models.ConversationMessageResult, error) {
+	var results = make([]models.ConversationMessageResult, 0)
+	if err := s.q.SearchConversationMessages.Select(&results, conversationUUID, query); err != nil {
+		s.lo.Error("error searching conversation messages", "error", err)
 		return nil, envelope.NewError(envelope.GeneralError, s.i18n.T("globals.messages.somethingWentWrong"), nil)
 	}
 	return results, nil
