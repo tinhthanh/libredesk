@@ -1034,3 +1034,32 @@ FROM conversations
 WHERE contact_id = $1
 ORDER BY last_message_at DESC NULLS LAST
 LIMIT 200;
+
+-- omi: ghim hội thoại theo nhân viên (conversation_pins, migration v2.8.1-omni.2).
+-- name: get-pinned-conversations
+SELECT c.uuid
+FROM conversation_pins p
+    JOIN conversations c ON c.id = p.conversation_id
+WHERE p.user_id = $1
+ORDER BY p.created_at DESC;
+
+-- name: pin-conversation
+-- $3: tối đa số hội thoại một nhân viên ghim.
+INSERT INTO conversation_pins (user_id, conversation_id)
+SELECT $1, c.id
+FROM conversations c
+WHERE c.uuid = $2
+    AND (SELECT COUNT(*) FROM conversation_pins WHERE user_id = $1) < $3
+ON CONFLICT (user_id, conversation_id) DO NOTHING;
+
+-- name: is-conversation-pinned
+SELECT EXISTS (
+    SELECT 1 FROM conversation_pins p JOIN conversations c ON c.id = p.conversation_id
+    WHERE p.user_id = $1 AND c.uuid = $2
+);
+
+-- name: unpin-conversation
+DELETE FROM conversation_pins
+WHERE user_id = $1
+    AND conversation_id = (SELECT id FROM conversations WHERE uuid = $2);
+

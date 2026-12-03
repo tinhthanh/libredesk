@@ -49,6 +49,7 @@ var migList = []migFunc{
 	{"v2.8.0", migrations.V2_8_0},
 	// Omnichannel fork: pre-release of the next upstream patch, see internal/migrations/v2.8.1-omni.1.go.
 	{"v2.8.1-omni.1", migrations.V2_8_1_omni_1},
+	{"v2.8.1-omni.2", migrations.V2_8_1_omni_2},
 }
 
 // upgrade upgrades the database to the current version by running SQL migration files

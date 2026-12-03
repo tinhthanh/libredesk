@@ -89,6 +89,10 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 
 	// Search.
 	g.GET("/api/v1/conversations/search", perm(handleSearchConversations, "conversations:read"))
+	// omi: ghim hội thoại (conversation_pins), theo từng nhân viên.
+	g.GET("/api/v1/conversations/pinned", perm(handleGetPinnedConversations, "conversations:read"))
+	g.PUT("/api/v1/conversations/{uuid}/pin", perm(handlePinConversation, "conversations:read"))
+	g.DELETE("/api/v1/conversations/{uuid}/pin", perm(handleUnpinConversation, "conversations:read"))
 	g.GET("/api/v1/messages/search", perm(handleSearchMessages, "messages:read"))
 	g.GET("/api/v1/contacts/search", perm(handleSearchContacts, "contacts:read"))
 
