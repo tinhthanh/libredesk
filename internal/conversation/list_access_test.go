@@ -2,6 +2,7 @@ package conversation
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/abhinavxd/libredesk/internal/conversation/models"
@@ -166,6 +167,47 @@ func TestConversationListUnreadFilter(t *testing.T) {
 		}
 	}
 	if err := w.m.ValidateListFilters(`[{"model":"conversations","field":"omni_unread","operator":"equals","value":"1"}]`); err == nil {
+		t.Fatal("equals must be rejected")
+	}
+}
+
+// Tìm hội thoại (omni_search) trên mọi hội thoại xem được: tên, tên gợi nhớ, số điện thoại của khách, tin cuối;
+// không phân biệt hoa thường; ký tự % _ được tìm đúng nghĩa đen.
+func TestConversationListSearchFilter(t *testing.T) {
+	w := newListWorld(t)
+	listIDs := idsOf(t)
+	var lan int
+	if err := w.m.db.QueryRow(`INSERT INTO users (type, first_name, last_name, external_user_id, phone_number, omni_nickname)
+		VALUES ('contact', 'Lan', 'Nguyễn', 'k2', '0909123456', 'Chị Lan Milo') RETURNING id`).Scan(&lan); err != nil {
+		t.Fatal(err)
+	}
+	w.m.db.MustExec(`UPDATE conversations SET contact_id = $1 WHERE id = $2`, lan, w.c1)
+	w.m.db.MustExec(`UPDATE conversations SET last_message = 'Hẹn tái khám thứ 7' WHERE id = $1`, w.c2)
+	all := []string{models.AllConversations}
+	search := func(text string) []int {
+		t.Helper()
+		f := `[{"model":"conversations","field":"omni_search","operator":"contains","value":` + strconv.Quote(text) + `}]`
+		return listIDs(w.m.GetViewConversationsList(w.agent, w.agent, nil, all, "", "", f, 1, 50))
+	}
+	for text, want := range map[string][]int{
+		"lan nguyễn": {w.c1},
+		"MILO":       {w.c1},
+		"0909123":    {w.c1},
+		"tái khám":   {w.c2},
+		"khách":      {w.c2, w.c3, w.c4},
+		"%":          nil,
+		"zzz":        nil,
+	} {
+		if got := search(text); !slices.Equal(got, want) && !(len(got) == 0 && len(want) == 0) {
+			t.Fatalf("search %q: %v, want %v", text, got, want)
+		}
+	}
+	// Chỉ trong hội thoại người gọi xem được (agent chỉ thấy hội thoại được giao: c3).
+	f := `[{"model":"conversations","field":"omni_search","operator":"contains","value":"khách"}]`
+	if got := listIDs(w.m.GetViewConversationsList(w.agent, w.agent, nil, []string{models.AssignedConversations}, "", "", f, 1, 50)); !slices.Equal(got, []int{w.c3}) {
+		t.Fatalf("assigned only: %v", got)
+	}
+	if err := w.m.ValidateListFilters(`[{"model":"conversations","field":"omni_search","operator":"equals","value":"x"}]`); err == nil {
 		t.Fatal("equals must be rejected")
 	}
 }
