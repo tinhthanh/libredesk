@@ -123,3 +123,28 @@ func TestMentionedConversationsFilteredByAccess(t *testing.T) {
 		t.Fatalf("no teams: %v", got)
 	}
 }
+
+// Lọc "Chưa đọc" (omni_unread): theo last_seen_at của agent đang xem, như unread_message_count.
+func TestConversationListUnreadFilter(t *testing.T) {
+	w := newListWorld(t)
+	listIDs := idsOf(t)
+	seen := func(conv int, at string) {
+		w.m.db.MustExec(`INSERT INTO conversation_last_seen (conversation_id, user_id, last_seen_at) VALUES ($1, $2, `+at+`)`, conv, w.agent)
+	}
+	seen(w.c1, "now() + interval '1 hour'")
+	seen(w.c3, "now() - interval '1 hour'")
+	all := []string{models.AllConversations}
+	got := listIDs(w.m.GetViewConversationsList(w.agent, w.agent, nil, all, "", "",
+		`[{"model":"conversations","field":"omni_unread","operator":"set","value":""}]`, 1, 50))
+	if !slices.Equal(got, []int{w.c2, w.c3, w.c4}) {
+		t.Fatalf("unread: %v, want %v", got, []int{w.c2, w.c3, w.c4})
+	}
+	got = listIDs(w.m.GetViewConversationsList(w.agent, w.agent, nil, all, "", "",
+		`[{"model":"conversations","field":"omni_unread","operator":"not set","value":""}]`, 1, 50))
+	if !slices.Equal(got, []int{w.c1}) {
+		t.Fatalf("read: %v", got)
+	}
+	if err := w.m.ValidateListFilters(`[{"model":"conversations","field":"omni_unread","operator":"equals","value":"1"}]`); err == nil {
+		t.Fatal("equals must be rejected")
+	}
+}
