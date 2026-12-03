@@ -1,0 +1,101 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	amodels "github.com/abhinavxd/libredesk/internal/auth/models"
+	cmodels "github.com/abhinavxd/libredesk/internal/conversation/models"
+	"github.com/abhinavxd/libredesk/internal/envelope"
+	"github.com/valyala/fasthttp"
+	"github.com/zerodha/fastglue"
+)
+
+// omi: ghi chú về khách trong khung thông tin của hộp thư VetGo, theo hội thoại. Các route
+// /contacts/{id}/notes chỉ kiểm quyền chung (đoán id là đọc được ghi chú khách của chi nhánh khác);
+// ở đây nhân viên chỉ chạm được khách của hội thoại mình được xem (enforceConversationAccess), với
+// quyền conversations:* sẵn có của vai trò chi nhánh.
+
+// maxContactNoteRunes: độ dài tối đa một ghi chú.
+const maxContactNoteRunes = 2000
+
+// conversationContact returns the conversation if the agent can access it.
+func conversationContact(r *fastglue.Request) (*App, amodels.User, *cmodels.Conversation, error) {
+	app := r.Context.(*App)
+	auser := r.RequestCtx.UserValue("user").(amodels.User)
+	user, err := app.user.GetAgentCachedOrLoad(auser.ID)
+	if err != nil {
+		return app, auser, nil, err
+	}
+	conv, err := enforceConversationAccess(app, r.RequestCtx.UserValue("uuid").(string), user)
+	return app, auser, conv, err
+}
+
+// handleGetConversationContactNotes returns the notes about the conversation's contact.
+func handleGetConversationContactNotes(r *fastglue.Request) error {
+	app, _, conv, err := conversationContact(r)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	notes, err := app.user.GetNotes(conv.ContactID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(notes)
+}
+
+// handleCreateConversationContactNote adds a note about the conversation's contact.
+func handleCreateConversationContactNote(r *fastglue.Request) error {
+	app, auser, conv, err := conversationContact(r)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	var req createContactNoteReq
+	if err := r.Decode(&req, "json"); err != nil {
+		return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("errors.parsingRequest"), nil))
+	}
+	note := strings.TrimSpace(req.Note)
+	if note == "" {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, app.i18n.Ts("globals.messages.empty", "name", "note"), nil, envelope.InputError)
+	}
+	if utf8.RuneCountInString(note) > maxContactNoteRunes {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Ghi chú dài quá 2000 ký tự.", nil, envelope.InputError)
+	}
+	n, err := app.user.CreateNote(conv.ContactID, auser.ID, note)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	if n, err = app.user.GetNote(n.ID); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(n)
+}
+
+// handleDeleteConversationContactNote deletes one of the agent's own notes about the conversation's
+// contact (admins: any note of that contact).
+func handleDeleteConversationContactNote(r *fastglue.Request) error {
+	app, auser, conv, err := conversationContact(r)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	noteID, _ := strconv.Atoi(r.RequestCtx.UserValue("note_id").(string))
+	if noteID <= 0 {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, app.i18n.T("globals.messages.somethingWentWrong"), nil, envelope.InputError)
+	}
+	note, err := app.user.GetNote(noteID)
+	if err != nil || note.ContactID != conv.ContactID {
+		return r.SendErrorEnvelope(fasthttp.StatusNotFound, app.i18n.T("globals.messages.somethingWentWrong"), nil, envelope.NotFoundError)
+	}
+	agent, err := app.user.GetAgentCachedOrLoad(auser.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	if note.UserID != auser.ID && !agent.HasAdminRole() {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, app.i18n.T("errors.canOnlyDeleteOwnNote"), nil, envelope.PermissionError)
+	}
+	if err := app.user.DeleteNote(noteID, conv.ContactID); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(true)
+}
