@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/abhinavxd/libredesk/internal/authz"
 	authzmodels "github.com/abhinavxd/libredesk/internal/authz/models"
@@ -71,6 +72,7 @@ var conversationFilterRenderers = dbutil.FieldRenderers{
 	"conversations": {
 		"tags":        renderTagFilter,
 		"omni_unread": renderUnreadFilter,
+		"omni_search": renderSearchFilter,
 	},
 }
 
@@ -2314,6 +2316,32 @@ func renderUnreadFilter(operator, _ string, _ int) (string, []any, error) {
 	default:
 		return "", nil, fmt.Errorf("invalid operator for omni_unread: %s", operator)
 	}
+}
+
+// maxSearchRunes caps the omni_search text.
+const maxSearchRunes = 100
+
+// renderSearchFilter is the omnichannel inbox search (Zalo / Messenger search all conversations,
+// not only the loaded page): "contains" matches the contact's name, nickname or phone number,
+// or the last message, case-insensitively. LIKE wildcards in the text are matched literally.
+func renderSearchFilter(operator, value string, paramIndex int) (string, []any, error) {
+	if operator != "contains" {
+		return "", nil, fmt.Errorf("invalid operator for omni_search: %s", operator)
+	}
+	text := strings.TrimSpace(value)
+	if text == "" {
+		return "", nil, nil
+	}
+	if utf8.RuneCountInString(text) > maxSearchRunes {
+		return "", nil, fmt.Errorf("omni_search text too long")
+	}
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text) + "%"
+	sql := fmt.Sprintf(`(conversations.contact_id IN (SELECT su.id FROM users su WHERE
+		TRIM(su.first_name || ' ' || COALESCE(su.last_name, '')) ILIKE $%[1]d
+		OR su.omni_nickname ILIKE $%[1]d
+		OR su.phone_number ILIKE $%[1]d)
+		OR conversations.last_message ILIKE $%[1]d)`, paramIndex)
+	return sql, []any{pattern}, nil
 }
 
 func renderTagFilter(operator, value string, paramIndex int) (string, []any, error) {
