@@ -127,3 +127,23 @@ func handleSetContactNickname(r *fastglue.Request) error {
 	}
 	return r.SendEnvelope(map[string]string{"nickname": nickname})
 }
+
+type customerTypingReq struct {
+	IsTyping bool `json:"is_typing"`
+}
+
+// handleCustomerTyping lets the omnichannel gateway relay "customer is typing" from a chat bot
+// (Zalo / Facebook) to the agents' WebSocket clients, so the inbox list shows it like Zalo /
+// Messenger. Not exposed through omi-api: only the gateway (System user) calls it.
+func handleCustomerTyping(r *fastglue.Request) error {
+	app, _, conv, err := conversationContact(r)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	var req customerTypingReq
+	if err := r.Decode(&req, "json"); err != nil {
+		return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("errors.parsingRequest"), nil))
+	}
+	app.conversation.BroadcastTypingToConversation(conv.UUID, req.IsTyping, false)
+	return r.SendEnvelope(true)
+}
