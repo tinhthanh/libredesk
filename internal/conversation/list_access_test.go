@@ -131,8 +131,16 @@ func TestConversationListUnreadFilter(t *testing.T) {
 	seen := func(conv int, at string) {
 		w.m.db.MustExec(`INSERT INTO conversation_last_seen (conversation_id, user_id, last_seen_at) VALUES ($1, $2, `+at+`)`, conv, w.agent)
 	}
+	// Mỗi hội thoại một tin của khách lúc now(); tin nhân viên (kể cả ghi chú) không tính là chưa đọc.
+	for _, c := range []int{w.c1, w.c2, w.c3, w.c4} {
+		w.m.db.MustExec(`INSERT INTO conversation_messages (type, status, conversation_id, content, sender_id, sender_type, private)
+			SELECT 'incoming', 'received', id, 'hi', contact_id, 'contact', false FROM conversations WHERE id = $1`, c)
+	}
 	seen(w.c1, "now() + interval '1 hour'")
 	seen(w.c3, "now() - interval '1 hour'")
+	// c1 đã đọc; nhân viên trả lời sau lần xem: vẫn đã đọc.
+	w.m.db.MustExec(`INSERT INTO conversation_messages (type, status, conversation_id, content, sender_id, sender_type, private, created_at)
+		VALUES ('outgoing', 'sent', $1, 'dạ', $2, 'agent', false, now() + interval '2 hours')`, w.c1, w.agent)
 	all := []string{models.AllConversations}
 	got := listIDs(w.m.GetViewConversationsList(w.agent, w.agent, nil, all, "", "",
 		`[{"model":"conversations","field":"omni_unread","operator":"set","value":""}]`, 1, 50))
@@ -143,6 +151,19 @@ func TestConversationListUnreadFilter(t *testing.T) {
 		`[{"model":"conversations","field":"omni_unread","operator":"not set","value":""}]`, 1, 50))
 	if !slices.Equal(got, []int{w.c1}) {
 		t.Fatalf("read: %v", got)
+	}
+	items, err := w.m.GetViewConversationsList(w.agent, w.agent, nil, all, "", "", "", 1, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		want := 1
+		if it.ID == w.c1 {
+			want = 0
+		}
+		if it.UnreadMessageCount != want {
+			t.Fatalf("unread count of %d: %d, want %d", it.ID, it.UnreadMessageCount, want)
+		}
 	}
 	if err := w.m.ValidateListFilters(`[{"model":"conversations","field":"omni_unread","operator":"equals","value":"1"}]`); err == nil {
 		t.Fatal("equals must be rejected")
