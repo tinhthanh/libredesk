@@ -45,6 +45,7 @@ import (
 	"github.com/lib/pq"
 	"github.com/volatiletech/null/v9"
 	"github.com/zerodha/logf"
+	"golang.org/x/text/unicode/norm"
 )
 
 var (
@@ -2321,9 +2322,50 @@ func renderUnreadFilter(operator, _ string, _ int) (string, []any, error) {
 // maxSearchRunes caps the omni_search text.
 const maxSearchRunes = 100
 
+// Vietnamese letters with diacritics and their base letter: omni_search ignores diacritics like
+// Zalo ("huynh" finds "Huỳnh"). translate() instead of the unaccent extension, which needs a
+// superuser to install. Lowercase only: lower() runs first (the database collation is UTF-8 aware).
+var viBase = map[rune]rune{}
+
+// viFrom / viTo are viBase as translate() arguments (letters only: safe inside SQL quotes).
+var viFrom, viTo string
+
+func init() {
+	for base, letters := range map[rune]string{
+		'a': "àáảãạăằắẳẵặâầấẩẫậ",
+		'e': "èéẻẽẹêềếểễệ",
+		'i': "ìíỉĩị",
+		'o': "òóỏõọôồốổỗộơờớởỡợ",
+		'u': "ùúủũụưừứửữự",
+		'y': "ỳýỷỹỵ",
+		'd': "đ",
+	} {
+		for _, r := range letters {
+			viBase[r] = base
+		}
+	}
+	var from, to strings.Builder
+	for r, base := range viBase {
+		from.WriteRune(r)
+		to.WriteRune(base)
+	}
+	viFrom, viTo = from.String(), to.String()
+}
+
+// foldVietnamese lowercases and strips Vietnamese diacritics, like the SQL side of omni_search.
+func foldVietnamese(s string) string {
+	return strings.Map(func(r rune) rune {
+		if b, ok := viBase[r]; ok {
+			return b
+		}
+		return r
+	}, strings.ToLower(norm.NFC.String(s)))
+}
+
 // renderSearchFilter is the omnichannel inbox search (Zalo / Messenger search all conversations,
 // not only the loaded page): "contains" matches the contact's name, nickname or phone number,
-// or the last message, case-insensitively. LIKE wildcards in the text are matched literally.
+// or the last message, ignoring case and Vietnamese diacritics. LIKE wildcards in the text are
+// matched literally.
 func renderSearchFilter(operator, value string, paramIndex int) (string, []any, error) {
 	if operator != "contains" {
 		return "", nil, fmt.Errorf("invalid operator for omni_search: %s", operator)
@@ -2335,12 +2377,14 @@ func renderSearchFilter(operator, value string, paramIndex int) (string, []any, 
 	if utf8.RuneCountInString(text) > maxSearchRunes {
 		return "", nil, fmt.Errorf("omni_search text too long")
 	}
-	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text) + "%"
-	sql := fmt.Sprintf(`(conversations.contact_id IN (SELECT su.id FROM users su WHERE
-		TRIM(su.first_name || ' ' || COALESCE(su.last_name, '')) ILIKE $%[1]d
-		OR su.omni_nickname ILIKE $%[1]d
-		OR su.phone_number ILIKE $%[1]d)
-		OR conversations.last_message ILIKE $%[1]d)`, paramIndex)
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(foldVietnamese(text)) + "%"
+	fold := func(col string) string { return "translate(lower(" + col + "), '" + viFrom + "', '" + viTo + "')" }
+	p := fmt.Sprintf("$%d", paramIndex)
+	sql := "(conversations.contact_id IN (SELECT su.id FROM users su WHERE " +
+		fold("TRIM(su.first_name || ' ' || COALESCE(su.last_name, ''))") + " LIKE " + p +
+		" OR " + fold("COALESCE(su.omni_nickname, '')") + " LIKE " + p +
+		" OR su.phone_number LIKE " + p + ")" +
+		" OR " + fold("COALESCE(conversations.last_message, '')") + " LIKE " + p + ")"
 	return sql, []any{pattern}, nil
 }
 
