@@ -296,6 +296,12 @@ func New(
 }
 
 type queries struct {
+	// omi: ghim hội thoại (pins.go).
+	GetPinnedConversations *sqlx.Stmt `query:"get-pinned-conversations"`
+	PinConversation        *sqlx.Stmt `query:"pin-conversation"`
+	IsConversationPinned   *sqlx.Stmt `query:"is-conversation-pinned"`
+	UnpinConversation      *sqlx.Stmt `query:"unpin-conversation"`
+
 	// Conversation queries.
 	GetConversationUUID                 *sqlx.Stmt `query:"get-conversation-uuid"`
 	GetConversation                     *sqlx.Stmt `query:"get-conversation"`

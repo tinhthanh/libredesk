@@ -385,6 +385,15 @@ CREATE TABLE conversation_participants (
 );
 CREATE UNIQUE INDEX index_unique_conversation_participants_on_conversation_id_and_user_id ON conversation_participants (conversation_id, user_id);
 
+-- omi: hội thoại nhân viên ghim lên đầu danh sách (migration v2.8.1-omni.2).
+DROP TABLE IF EXISTS conversation_pins CASCADE;
+CREATE TABLE conversation_pins (
+	user_id BIGINT REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE NOT NULL,
+	conversation_id BIGINT REFERENCES conversations(id) ON DELETE CASCADE ON UPDATE CASCADE NOT NULL,
+	created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+	PRIMARY KEY (user_id, conversation_id)
+);
+
 DROP TABLE IF EXISTS conversation_mentions CASCADE;
 CREATE TABLE conversation_mentions (
 	id BIGSERIAL PRIMARY KEY,
