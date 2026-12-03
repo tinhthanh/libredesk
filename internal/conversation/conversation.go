@@ -301,6 +301,7 @@ type queries struct {
 	PinConversation        *sqlx.Stmt `query:"pin-conversation"`
 	IsConversationPinned   *sqlx.Stmt `query:"is-conversation-pinned"`
 	UnpinConversation      *sqlx.Stmt `query:"unpin-conversation"`
+	SetContactNickname     *sqlx.Stmt `query:"set-contact-nickname"`
 
 	// Conversation queries.
 	GetConversationUUID                 *sqlx.Stmt `query:"get-conversation-uuid"`

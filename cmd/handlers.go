@@ -97,6 +97,8 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 	g.GET("/api/v1/conversations/{uuid}/contact-notes", perm(handleGetConversationContactNotes, "conversations:read"))
 	g.POST("/api/v1/conversations/{uuid}/contact-notes", perm(handleCreateConversationContactNote, "conversations:write"))
 	g.DELETE("/api/v1/conversations/{uuid}/contact-notes/{note_id}", perm(handleDeleteConversationContactNote, "conversations:write"))
+	// omi: tên gợi nhớ của khách (users.omni_nickname), dùng chung cả phòng khám.
+	g.PUT("/api/v1/conversations/{uuid}/contact-nickname", perm(handleSetContactNickname, "conversations:write"))
 	g.GET("/api/v1/messages/search", perm(handleSearchMessages, "messages:read"))
 	g.GET("/api/v1/contacts/search", perm(handleSearchContacts, "contacts:read"))
 

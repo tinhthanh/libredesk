@@ -56,3 +56,12 @@ func (c *Manager) Unpin(uuid string, userID int) error {
 	}
 	return nil
 }
+
+// SetContactNickname sets ("" clears) the nickname of the conversation's contact (omi).
+func (c *Manager) SetContactNickname(uuid, nickname string) error {
+	if _, err := c.q.SetContactNickname.Exec(uuid, nickname); err != nil {
+		c.lo.Error("error setting contact nickname", "conversation_uuid", uuid, "error", err)
+		return envelope.NewError(envelope.GeneralError, c.i18n.T("globals.messages.somethingWentWrong"), nil)
+	}
+	return nil
+}
