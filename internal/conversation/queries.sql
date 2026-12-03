@@ -72,11 +72,14 @@ SELECT
     conversations.priority_id,
     conversations.assigned_user_id,
     conversations.assigned_team_id,
+    -- omnichannel: like Zalo / Messenger, only the customer's messages count as unread (not the
+    -- agents' replies, private notes or activity messages).
     (
     SELECT CASE WHEN COUNT(*) > 9 THEN 10 ELSE COUNT(*) END
     FROM (
         SELECT 1 FROM conversation_messages
         WHERE conversation_id = conversations.id
+        AND type = 'incoming'
         AND created_at > COALESCE(
             (SELECT last_seen_at FROM conversation_last_seen
              WHERE conversation_id = conversations.id AND user_id = $1),
@@ -982,12 +985,13 @@ VALUES ($1, $2, $3, $4, $5);
 WITH target AS (
     SELECT id FROM conversations WHERE uuid = $2
 ),
+-- omnichannel: before the customer's last message (only those count as unread), else the last message.
 last_msg AS (
     SELECT created_at - INTERVAL '1 second' AS ts
     FROM conversation_messages
     WHERE conversation_id = (SELECT id FROM target)
       AND (meta IS NULL OR NOT COALESCE((meta->>'continuity_email')::boolean, false))
-    ORDER BY created_at DESC LIMIT 1
+    ORDER BY (type = 'incoming') DESC, created_at DESC LIMIT 1
 )
 INSERT INTO conversation_last_seen (user_id, conversation_id, last_seen_at)
 SELECT $1, (SELECT id FROM target), ts FROM last_msg

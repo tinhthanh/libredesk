@@ -2293,10 +2293,11 @@ func nullTimeOrNil(t null.Time) any {
 	return wsTime(t.Time)
 }
 
-// unreadSQL matches conversations with a message newer than the viewing agent's last_seen_at,
-// the same rule as unread_message_count in get-conversations ($1 is the viewing user there).
+// unreadSQL matches conversations with a customer message newer than the viewing agent's
+// last_seen_at, the same rule as unread_message_count in get-conversations ($1 is the viewing user there).
 const unreadSQL = `EXISTS (SELECT 1 FROM conversation_messages um
 	WHERE um.conversation_id = conversations.id
+	AND um.type = 'incoming'
 	AND um.created_at > COALESCE(
 		(SELECT last_seen_at FROM conversation_last_seen WHERE conversation_id = conversations.id AND user_id = $1),
 		'1970-01-01'::TIMESTAMPTZ)
