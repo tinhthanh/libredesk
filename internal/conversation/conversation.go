@@ -69,7 +69,8 @@ const (
 
 var conversationFilterRenderers = dbutil.FieldRenderers{
 	"conversations": {
-		"tags": renderTagFilter,
+		"tags":        renderTagFilter,
+		"omni_unread": renderUnreadFilter,
 	},
 }
 
@@ -2290,6 +2291,28 @@ func nullTimeOrNil(t null.Time) any {
 		return nil
 	}
 	return wsTime(t.Time)
+}
+
+// unreadSQL matches conversations with a message newer than the viewing agent's last_seen_at,
+// the same rule as unread_message_count in get-conversations ($1 is the viewing user there).
+const unreadSQL = `EXISTS (SELECT 1 FROM conversation_messages um
+	WHERE um.conversation_id = conversations.id
+	AND um.created_at > COALESCE(
+		(SELECT last_seen_at FROM conversation_last_seen WHERE conversation_id = conversations.id AND user_id = $1),
+		'1970-01-01'::TIMESTAMPTZ)
+	AND (um.meta IS NULL OR NOT COALESCE((um.meta->>'continuity_email')::boolean, false)))`
+
+// renderUnreadFilter is the omnichannel "Unread" list filter (Zalo / Messenger): "set" keeps
+// conversations the viewing agent has not read, "not set" the read ones. The value is ignored.
+func renderUnreadFilter(operator, _ string, _ int) (string, []any, error) {
+	switch operator {
+	case "set":
+		return unreadSQL, nil, nil
+	case "not set":
+		return "NOT " + unreadSQL, nil, nil
+	default:
+		return "", nil, fmt.Errorf("invalid operator for omni_unread: %s", operator)
+	}
 }
 
 func renderTagFilter(operator, value string, paramIndex int) (string, []any, error) {
