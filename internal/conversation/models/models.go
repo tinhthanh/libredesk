@@ -159,6 +159,7 @@ type ConversationListContact struct {
 	LastName  string      `db:"last_name" json:"last_name"`
 	Email     null.String `db:"email" json:"email"`
 	AvatarURL null.String `db:"avatar_url" json:"avatar_url"`
+	Nickname  null.String `db:"nickname" json:"nickname"` // omi: tên gợi nhớ (users.omni_nickname)
 }
 
 type Conversation struct {
@@ -218,6 +219,7 @@ type ConversationContact struct {
 	UpdatedAt              time.Time       `db:"updated_at" json:"updated_at"`
 	FirstName              string          `db:"first_name" json:"first_name"`
 	LastName               string          `db:"last_name" json:"last_name"`
+	Nickname               null.String     `db:"nickname" json:"nickname"` // omi: tên gợi nhớ (users.omni_nickname)
 	Email                  null.String     `db:"email" json:"email"`
 	Type                   string          `db:"type" json:"type"`
 	AvailabilityStatus     string          `db:"availability_status" json:"availability_status"`

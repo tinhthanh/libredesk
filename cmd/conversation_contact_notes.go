@@ -99,3 +99,31 @@ func handleDeleteConversationContactNote(r *fastglue.Request) error {
 	}
 	return r.SendEnvelope(true)
 }
+
+// maxNicknameRunes: độ dài tối đa tên gợi nhớ.
+const maxNicknameRunes = 60
+
+type contactNicknameReq struct {
+	Nickname string `json:"nickname"`
+}
+
+// handleSetContactNickname sets ("" clears) the nickname of the conversation's contact, shared by the
+// clinic's agents (like a Zalo nickname). The gateway never touches it.
+func handleSetContactNickname(r *fastglue.Request) error {
+	app, _, conv, err := conversationContact(r)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	var req contactNicknameReq
+	if err := r.Decode(&req, "json"); err != nil {
+		return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("errors.parsingRequest"), nil))
+	}
+	nickname := strings.Join(strings.Fields(req.Nickname), " ")
+	if utf8.RuneCountInString(nickname) > maxNicknameRunes {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Tên gợi nhớ dài quá 60 ký tự.", nil, envelope.InputError)
+	}
+	if err := app.conversation.SetContactNickname(conv.UUID, nickname); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(map[string]string{"nickname": nickname})
+}

@@ -46,6 +46,7 @@ SELECT
     users.created_at as "contact.created_at",
     users.updated_at as "contact.updated_at",
     users.first_name as "contact.first_name",
+    users.omni_nickname as "contact.nickname",
     users.last_name as "contact.last_name",
     users.email as "contact.email",
     users.avatar_url as "contact.avatar_url",
@@ -136,6 +137,7 @@ SELECT
     users.created_at as "contact.created_at",
     users.updated_at as "contact.updated_at",
     users.first_name as "contact.first_name",
+    users.omni_nickname as "contact.nickname",
     users.last_name as "contact.last_name",
     users.email as "contact.email",
     users.avatar_url as "contact.avatar_url",
@@ -238,6 +240,7 @@ SELECT
    ct.created_at as "contact.created_at",
    ct.updated_at as "contact.updated_at",
    ct.first_name as "contact.first_name",
+   ct.omni_nickname as "contact.nickname",
    ct.last_name as "contact.last_name", 
    ct.email as "contact.email",
    ct.type as "contact.type",
@@ -1062,4 +1065,9 @@ SELECT EXISTS (
 DELETE FROM conversation_pins
 WHERE user_id = $1
     AND conversation_id = (SELECT id FROM conversations WHERE uuid = $2);
+
+-- name: set-contact-nickname
+-- omi: tên gợi nhớ của khách trong hội thoại $1 ('' = bỏ).
+UPDATE users SET omni_nickname = NULLIF($2, ''), updated_at = NOW()
+WHERE id = (SELECT contact_id FROM conversations WHERE uuid = $1);
 

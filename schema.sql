@@ -168,6 +168,8 @@ CREATE TABLE users (
     enabled BOOL DEFAULT TRUE NOT NULL,
     email TEXT NULL,
     first_name TEXT NOT NULL,
+    -- omi: tên gợi nhớ phòng khám đặt cho khách (như Zalo); gateway không ghi đè (migration v2.8.1-omni.3).
+    omni_nickname TEXT NULL,
     last_name TEXT NULL,
 	phone_number_country_code TEXT NULL,
     phone_number TEXT NULL,
