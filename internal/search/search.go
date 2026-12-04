@@ -7,6 +7,7 @@ import (
 	"github.com/abhinavxd/libredesk/internal/dbutil"
 	"github.com/abhinavxd/libredesk/internal/envelope"
 	models "github.com/abhinavxd/libredesk/internal/search/models"
+	"github.com/abhinavxd/libredesk/internal/stringutil"
 	"github.com/jmoiron/sqlx"
 	"github.com/knadh/go-i18n"
 	"github.com/zerodha/logf"
@@ -78,7 +79,8 @@ func (s *Manager) Messages(query string) ([]models.MessageResult, error) {
 // ConversationMessages searches the messages of one conversation (newest first, at most 50).
 func (s *Manager) ConversationMessages(conversationUUID, query string) ([]models.ConversationMessageResult, error) {
 	var results = make([]models.ConversationMessageResult, 0)
-	if err := s.q.SearchConversationMessages.Select(&results, conversationUUID, query); err != nil {
+	pattern := stringutil.LikeContains(stringutil.FoldVietnamese(query))
+	if err := s.q.SearchConversationMessages.Select(&results, conversationUUID, pattern, stringutil.VietnameseFrom, stringutil.VietnameseTo); err != nil {
 		s.lo.Error("error searching conversation messages", "error", err)
 		return nil, envelope.NewError(envelope.GeneralError, s.i18n.T("globals.messages.somethingWentWrong"), nil)
 	}
