@@ -62,7 +62,8 @@ FROM conversation_messages m
     JOIN conversations c ON m.conversation_id = c.id
 WHERE c.uuid = $1
     AND m.type != 'activity'
-    AND m.text_content ILIKE '%' || $2 || '%'
+    -- Không phân biệt hoa thường, dấu tiếng Việt ("bo an" tìm ra "bỏ ăn"). $2 đã bỏ dấu, $3 và $4 là bảng translate.
+    AND translate(lower(m.text_content), $3, $4) LIKE $2
 ORDER BY m.created_at DESC
 LIMIT 50;
 
