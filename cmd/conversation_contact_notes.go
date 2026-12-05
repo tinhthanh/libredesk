@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -134,8 +135,8 @@ type contactCustomerReq struct {
 }
 
 // customerIDPattern: the app's customer id. VetGo uses the phone as typed (foreign numbers "+8210…", "(090)…") or a
-// generated id; it is only stored and compared, so anything printable up to 128 characters.
-var customerIDPattern = regexp.MustCompile(`^[^\x00-\x1f\x7f]{1,128}$`)
+// generated id; it is only stored and compared, so anything printable up to cmodels.CustomerIDMaxRunes characters.
+var customerIDPattern = regexp.MustCompile(fmt.Sprintf(`^[^\x00-\x1f\x7f]{1,%d}$`, cmodels.CustomerIDMaxRunes))
 
 // handleSetContactCustomer links (null unlinks) the conversation's contact to the app's customer, stored in the
 // contact's custom attributes. The app's quick message then finds the customer's conversations on every channel
