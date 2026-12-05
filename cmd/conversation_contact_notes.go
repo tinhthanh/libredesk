@@ -133,8 +133,9 @@ type contactCustomerReq struct {
 	CustomerID *string `json:"customer_id"`
 }
 
-// customerIDPattern: the app's customer id (VetGo uses the phone or a generated id).
-var customerIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
+// customerIDPattern: the app's customer id. VetGo uses the phone as typed (foreign numbers "+8210…", "(090)…") or a
+// generated id; it is only stored and compared, so anything printable up to 128 characters.
+var customerIDPattern = regexp.MustCompile(`^[^\x00-\x1f\x7f]{1,128}$`)
 
 // handleSetContactCustomer links (null unlinks) the conversation's contact to the app's customer, stored in the
 // contact's custom attributes. The app's quick message then finds the customer's conversations on every channel
@@ -159,6 +160,8 @@ func handleSetContactCustomer(r *fastglue.Request) error {
 	if err := app.user.SaveCustomAttributes(conv.ContactID, map[string]any{cmodels.CustomerAttribute: value}, false); err != nil {
 		return sendErrorEnvelope(r, err)
 	}
+	// Other agents (and the app's quick message window) with one of the contact's conversations open see the link.
+	app.conversation.BroadcastContactUpdate(conv.ContactID, map[string]any{"custom_attributes": map[string]any{cmodels.CustomerAttribute: value}})
 	return r.SendEnvelope(map[string]any{"customer_id": value})
 }
 
