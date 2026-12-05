@@ -2,6 +2,7 @@
 package ws
 
 import (
+	"encoding/json"
 	"slices"
 	"sync"
 	"time"
@@ -231,6 +232,30 @@ func (h *Hub) BroadcastMessage(msg models.BroadcastMessage) {
 func (h *Hub) BroadcastTypingToConversation(conversationUUID string, typingMsg models.TypingMessage) {
 	if h.conversationStore != nil && !typingMsg.IsPrivateMessage {
 		h.conversationStore.BroadcastTypingToWidgetClientsOnly(conversationUUID, typingMsg.IsTyping)
+	}
+}
+
+// BroadcastAgentTyping tells the other agents subscribed to the conversation (list or open; the
+// subscriptions are already filtered by read access) that an agent is typing, so two agents do not
+// answer the same customer. The sender's own clients (other tabs) are skipped.
+func (h *Hub) BroadcastAgentTyping(conversationUUID string, fromUserID int, typingMsg models.TypingMessage) {
+	data, err := json.Marshal(models.Message{
+		Type: models.MessageTypeAgentTyping,
+		Data: map[string]any{
+			"conversation_uuid": conversationUUID,
+			"user_id":           fromUserID,
+			"is_typing":         typingMsg.IsTyping,
+			"is_private":        typingMsg.IsPrivateMessage,
+		},
+	})
+	if err != nil {
+		h.lo.Error("error marshalling agent typing", "error", err)
+		return
+	}
+	for _, c := range h.ListSubscribers(conversationUUID) {
+		if c.ID != fromUserID {
+			c.SendMessage(data, websocket.TextMessage)
+		}
 	}
 }
 
