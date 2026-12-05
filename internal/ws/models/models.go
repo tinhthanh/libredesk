@@ -14,6 +14,8 @@ const (
 	MessageTypeTyping                = "typing"
 	MessageTypeListSubscribeReplace  = "list_subscribe_replace"
 	MessageTypeAgentAvailability     = "agent_availability_update"
+	// omnichannel: another agent is typing a reply / note in a conversation (shared inbox collision).
+	MessageTypeAgentTyping = "agent_typing"
 )
 
 // WSMessage represents a WS message.

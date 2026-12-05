@@ -174,6 +174,8 @@ func (c *Client) handleTyping(data json.RawMessage) {
 	}
 
 	c.Hub.BroadcastTypingToConversation(typingMsg.ConversationUUID, typingMsg)
+	// omnichannel: colleagues looking at the same conversation see "X đang trả lời…".
+	c.Hub.BroadcastAgentTyping(typingMsg.ConversationUUID, c.ID, typingMsg)
 }
 
 // close closes the Send channel; it is idempotent.
