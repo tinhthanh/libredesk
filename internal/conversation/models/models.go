@@ -13,6 +13,10 @@ import (
 	"github.com/volatiletech/null/v9"
 )
 
+// CustomerAttribute is the contact custom attribute linking a contact to the app's customer (omnichannel quick
+// message: filter omi_customer, PUT /api/v1/conversations/{uuid}/contact-customer).
+const CustomerAttribute = "vetgo_customer_id"
+
 var (
 	StatusOpen     = "Open"
 	StatusReplied  = "Replied"

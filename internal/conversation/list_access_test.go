@@ -3,6 +3,7 @@ package conversation
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/abhinavxd/libredesk/internal/conversation/models"
@@ -213,5 +214,39 @@ func TestConversationListSearchFilter(t *testing.T) {
 	}
 	if err := w.m.ValidateListFilters(`[{"model":"conversations","field":"omni_search","operator":"equals","value":"x"}]`); err == nil {
 		t.Fatal("equals must be rejected")
+	}
+}
+
+// Hội thoại của một khách của app (omi_customer, custom_attributes.vetgo_customer_id): quick message tìm được cả
+// hội thoại Messenger / Fanpage không có số điện thoại. Chỉ equals, giá trị rỗng / quá dài bị từ chối.
+func TestConversationListCustomerFilter(t *testing.T) {
+	w := newListWorld(t)
+	listIDs := idsOf(t)
+	var linked int
+	if err := w.m.db.QueryRow(`INSERT INTO users (type, first_name, last_name, external_user_id, custom_attributes)
+		VALUES ('contact', 'Lan', 'Messenger', 'fb:k3', '{"vetgo_customer_id":"0900000777","other":"x"}') RETURNING id`).Scan(&linked); err != nil {
+		t.Fatal(err)
+	}
+	w.m.db.MustExec(`UPDATE conversations SET contact_id = $1 WHERE id IN ($2, $3)`, linked, w.c1, w.c2)
+	all := []string{models.AllConversations}
+	byCustomer := func(id string) []int {
+		t.Helper()
+		f := `[{"model":"conversations","field":"omi_customer","operator":"equals","value":` + strconv.Quote(id) + `}]`
+		return listIDs(w.m.GetViewConversationsList(w.agent, w.agent, nil, all, "", "", f, 1, 50))
+	}
+	if got := byCustomer("0900000777"); !slices.Equal(got, []int{w.c1, w.c2}) && !slices.Equal(got, []int{w.c2, w.c1}) {
+		t.Fatalf("linked: %v", got)
+	}
+	if got := byCustomer("0900000778"); len(got) != 0 {
+		t.Fatalf("other customer: %v", got)
+	}
+	for _, bad := range []string{
+		`[{"model":"conversations","field":"omi_customer","operator":"contains","value":"0900"}]`,
+		`[{"model":"conversations","field":"omi_customer","operator":"equals","value":" "}]`,
+		`[{"model":"conversations","field":"omi_customer","operator":"equals","value":"` + strings.Repeat("9", 65) + `"}]`,
+	} {
+		if err := w.m.ValidateListFilters(bad); err == nil {
+			t.Fatalf("must be rejected: %s", bad)
+		}
 	}
 }
