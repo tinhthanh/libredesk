@@ -17,6 +17,9 @@ import (
 // message: filter omi_customer, PUT /api/v1/conversations/{uuid}/contact-customer).
 const CustomerAttribute = "vetgo_customer_id"
 
+// CustomerIDMaxRunes caps the app's customer id, both when linking and in the omi_customer filter.
+const CustomerIDMaxRunes = 128
+
 var (
 	StatusOpen     = "Open"
 	StatusReplied  = "Replied"

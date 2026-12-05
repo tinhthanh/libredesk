@@ -240,10 +240,20 @@ func TestConversationListCustomerFilter(t *testing.T) {
 	if got := byCustomer("0900000778"); len(got) != 0 {
 		t.Fatalf("other customer: %v", got)
 	}
+	// Ids the link endpoint accepts are found too: a foreign phone, and the longest id.
+	long := strings.Repeat("k", models.CustomerIDMaxRunes)
+	w.m.db.MustExec(`UPDATE users SET custom_attributes = jsonb_build_object('vetgo_customer_id', $2::text) WHERE id = $1`, linked, "+821012345678")
+	if got := byCustomer("+821012345678"); len(got) != 2 {
+		t.Fatalf("foreign phone: %v", got)
+	}
+	w.m.db.MustExec(`UPDATE users SET custom_attributes = jsonb_build_object('vetgo_customer_id', $2::text) WHERE id = $1`, linked, long)
+	if got := byCustomer(long); len(got) != 2 {
+		t.Fatalf("longest id: %v", got)
+	}
 	for _, bad := range []string{
 		`[{"model":"conversations","field":"omi_customer","operator":"contains","value":"0900"}]`,
 		`[{"model":"conversations","field":"omi_customer","operator":"equals","value":" "}]`,
-		`[{"model":"conversations","field":"omi_customer","operator":"equals","value":"` + strings.Repeat("9", 65) + `"}]`,
+		`[{"model":"conversations","field":"omi_customer","operator":"equals","value":"` + strings.Repeat("9", models.CustomerIDMaxRunes+1) + `"}]`,
 	} {
 		if err := w.m.ValidateListFilters(bad); err == nil {
 			t.Fatalf("must be rejected: %s", bad)

@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	cmodels "github.com/abhinavxd/libredesk/internal/conversation/models"
+)
 
 func TestCustomerIDPattern(t *testing.T) {
 	for _, id := range []string{"0900000777", "+821012345678", "(090)0000.777", "k_9f3a-01", "Khách 01"} {
@@ -8,7 +12,7 @@ func TestCustomerIDPattern(t *testing.T) {
 			t.Errorf("%q rejected", id)
 		}
 	}
-	long := make([]byte, 129)
+	long := make([]byte, cmodels.CustomerIDMaxRunes+1)
 	for i := range long {
 		long[i] = '1'
 	}

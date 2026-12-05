@@ -2319,9 +2319,6 @@ func renderUnreadFilter(operator, _ string, _ int) (string, []any, error) {
 	}
 }
 
-// maxCustomerIDRunes caps the omi_customer value.
-const maxCustomerIDRunes = 64
-
 // renderCustomerFilter: conversations whose contact is linked to the app's customer (equals), so the app's quick
 // message finds a customer's Messenger / Fanpage conversations, which have no phone number to match.
 func renderCustomerFilter(operator, value string, paramIndex int) (string, []any, error) {
@@ -2329,7 +2326,7 @@ func renderCustomerFilter(operator, value string, paramIndex int) (string, []any
 		return "", nil, fmt.Errorf("invalid operator for omi_customer: %s", operator)
 	}
 	id := strings.TrimSpace(value)
-	if id == "" || utf8.RuneCountInString(id) > maxCustomerIDRunes {
+	if id == "" || utf8.RuneCountInString(id) > models.CustomerIDMaxRunes {
 		return "", nil, fmt.Errorf("invalid omi_customer value")
 	}
 	sql := fmt.Sprintf("conversations.contact_id IN (SELECT cu.id FROM users cu WHERE cu.custom_attributes->>'%s' = $%d)", models.CustomerAttribute, paramIndex)
