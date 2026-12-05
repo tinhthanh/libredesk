@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -126,6 +127,39 @@ func handleSetContactNickname(r *fastglue.Request) error {
 		return sendErrorEnvelope(r, err)
 	}
 	return r.SendEnvelope(map[string]string{"nickname": nickname})
+}
+
+type contactCustomerReq struct {
+	CustomerID *string `json:"customer_id"`
+}
+
+// customerIDPattern: the app's customer id (VetGo uses the phone or a generated id).
+var customerIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
+
+// handleSetContactCustomer links (null unlinks) the conversation's contact to the app's customer, stored in the
+// contact's custom attributes. The app's quick message then finds the customer's conversations on every channel
+// (filter omi_customer), including Messenger / Fanpage, which have no phone number.
+func handleSetContactCustomer(r *fastglue.Request) error {
+	app, _, conv, err := conversationContact(r)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	var req contactCustomerReq
+	if err := r.Decode(&req, "json"); err != nil {
+		return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("errors.parsingRequest"), nil))
+	}
+	var value any
+	if req.CustomerID != nil {
+		id := strings.TrimSpace(*req.CustomerID)
+		if !customerIDPattern.MatchString(id) {
+			return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Mã khách không hợp lệ.", nil, envelope.InputError)
+		}
+		value = id
+	}
+	if err := app.user.SaveCustomAttributes(conv.ContactID, map[string]any{cmodels.CustomerAttribute: value}, false); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(map[string]any{"customer_id": value})
 }
 
 type customerTypingReq struct {

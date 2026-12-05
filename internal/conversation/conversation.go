@@ -70,9 +70,10 @@ const (
 
 var conversationFilterRenderers = dbutil.FieldRenderers{
 	"conversations": {
-		"tags":        renderTagFilter,
-		"omni_unread": renderUnreadFilter,
-		"omni_search": renderSearchFilter,
+		"tags":         renderTagFilter,
+		"omni_unread":  renderUnreadFilter,
+		"omni_search":  renderSearchFilter,
+		"omi_customer": renderCustomerFilter,
 	},
 }
 
@@ -2316,6 +2317,23 @@ func renderUnreadFilter(operator, _ string, _ int) (string, []any, error) {
 	default:
 		return "", nil, fmt.Errorf("invalid operator for omni_unread: %s", operator)
 	}
+}
+
+// maxCustomerIDRunes caps the omi_customer value.
+const maxCustomerIDRunes = 64
+
+// renderCustomerFilter: conversations whose contact is linked to the app's customer (equals), so the app's quick
+// message finds a customer's Messenger / Fanpage conversations, which have no phone number to match.
+func renderCustomerFilter(operator, value string, paramIndex int) (string, []any, error) {
+	if operator != "equals" {
+		return "", nil, fmt.Errorf("invalid operator for omi_customer: %s", operator)
+	}
+	id := strings.TrimSpace(value)
+	if id == "" || utf8.RuneCountInString(id) > maxCustomerIDRunes {
+		return "", nil, fmt.Errorf("invalid omi_customer value")
+	}
+	sql := fmt.Sprintf("conversations.contact_id IN (SELECT cu.id FROM users cu WHERE cu.custom_attributes->>'%s' = $%d)", models.CustomerAttribute, paramIndex)
+	return sql, []any{id}, nil
 }
 
 // maxSearchRunes caps the omni_search text.
