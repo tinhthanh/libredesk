@@ -345,6 +345,14 @@ type queries struct {
 	DeleteConversation                  *sqlx.Stmt `query:"delete-conversation"`
 	RemoveConversationAssignee          *sqlx.Stmt `query:"remove-conversation-assignee"`
 
+	// omi: import of historical messages (import.go).
+	InsertImportedConversation            *sqlx.Stmt `query:"insert-imported-conversation"`
+	GetLatestContactInboxConversationUUID *sqlx.Stmt `query:"get-latest-contact-inbox-conversation-uuid"`
+	LockConversationForImport             *sqlx.Stmt `query:"lock-conversation-for-import"`
+	InsertImportedMessage                 *sqlx.Stmt `query:"insert-imported-message"`
+	UpdateConversationLastMessageIfNewer  *sqlx.Stmt `query:"update-conversation-last-message-if-newer"`
+	BackdateImportedConversation          *sqlx.Stmt `query:"backdate-imported-conversation"`
+
 	// Draft queries.
 	UpsertConversationDraft *sqlx.Stmt `query:"upsert-conversation-draft"`
 	GetAllUserDrafts        *sqlx.Stmt `query:"get-all-user-drafts"`
@@ -2304,7 +2312,8 @@ const unreadSQL = `EXISTS (SELECT 1 FROM conversation_messages um
 	AND um.created_at > COALESCE(
 		(SELECT last_seen_at FROM conversation_last_seen WHERE conversation_id = conversations.id AND user_id = $1),
 		'1970-01-01'::TIMESTAMPTZ)
-	AND (um.meta IS NULL OR NOT COALESCE((um.meta->>'continuity_email')::boolean, false)))`
+	AND (um.meta IS NULL OR NOT COALESCE((um.meta->>'continuity_email')::boolean, false))
+	AND (um.meta IS NULL OR NOT COALESCE((um.meta->>'omni_imported')::boolean, false)))`
 
 // renderUnreadFilter is the omnichannel "Unread" list filter (Zalo / Messenger): "set" keeps
 // conversations the viewing agent has not read, "not set" the read ones. The value is ignored.
