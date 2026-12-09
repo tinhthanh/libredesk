@@ -86,6 +86,8 @@ SELECT
             '1970-01-01'::TIMESTAMPTZ
         )
         AND (meta IS NULL OR NOT COALESCE((meta->>'continuity_email')::boolean, false))
+        -- omi: imported history (messages/import) is never unread.
+        AND (meta IS NULL OR NOT COALESCE((meta->>'omni_imported')::boolean, false))
         LIMIT 10
     ) t
     ) as unread_message_count,
@@ -383,6 +385,7 @@ SELECT
            AND unread.created_at > c.contact_last_seen_at
            AND unread.type = 'outgoing'
            AND unread.private = false
+           AND NOT COALESCE((unread.meta->>'omni_imported')::boolean, false)
          LIMIT 10
      ) t) AS unread_message_count,
     COALESCE(au.availability_status::TEXT, '') as "assignee.availability_status",
@@ -420,6 +423,7 @@ SELECT
            AND unread.created_at > c.contact_last_seen_at
            AND unread.type = 'outgoing'
            AND unread.private = false
+           AND NOT COALESCE((unread.meta->>'omni_imported')::boolean, false)
          LIMIT 10
      ) t) AS unread_message_count,
     COALESCE(au.availability_status::TEXT, '') as "assignee.availability_status",
@@ -905,6 +909,7 @@ WHERE i.channel = 'livechat'
       AND cm.private = false
       AND (cm.meta IS NULL OR NOT COALESCE((cm.meta->>'continuity_email')::boolean, false))
       AND (cm.meta IS NULL OR NOT COALESCE((cm.meta->>'continuity_emailed')::boolean, false))
+      AND (cm.meta IS NULL OR NOT COALESCE((cm.meta->>'omni_imported')::boolean, false))
   )
   AND u.email > ''
   AND (c.last_continuity_email_sent_at IS NULL
@@ -937,6 +942,7 @@ WHERE m.conversation_id = $1
   AND m.private = false
   AND (m.meta IS NULL OR NOT COALESCE((m.meta->>'continuity_email')::boolean, false))
   AND (m.meta IS NULL OR NOT COALESCE((m.meta->>'continuity_emailed')::boolean, false))
+  AND (m.meta IS NULL OR NOT COALESCE((m.meta->>'omni_imported')::boolean, false))
 ORDER BY m.created_at ASC
 LIMIT $3;
 
@@ -1075,3 +1081,68 @@ WHERE user_id = $1
 UPDATE users SET omni_nickname = NULLIF($2, ''), updated_at = NOW()
 WHERE id = (SELECT contact_id FROM conversations WHERE uuid = $1);
 
+
+-- name: insert-imported-conversation
+-- omi: a conversation for imported history (POST /api/v1/inboxes/{id}/conversations/import). No
+-- message and no last_message_at: imported messages set them. meta.omni_imported lets the import
+-- move created_at back to the oldest imported message. $1=contact_id, $2=inbox_id, $3=status name.
+WITH st AS (
+    SELECT id, category FROM conversation_statuses WHERE name = $3
+)
+INSERT INTO conversations (contact_id, status_id, inbox_id, reference_number, resolved_at, meta)
+SELECT $1, st.id, $2, generate_reference_number(''),
+       CASE WHEN st.category = 'resolved' THEN NOW() END,
+       '{"omni_imported": true}'::jsonb
+FROM st
+RETURNING id, uuid;
+
+-- name: get-latest-contact-inbox-conversation-uuid
+-- omi: the contact's newest conversation in the inbox, so creating an import conversation is idempotent.
+SELECT uuid FROM conversations
+WHERE contact_id = $1 AND inbox_id = $2
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
+-- name: lock-conversation-for-import
+-- omi: locks the conversation for the import transaction, so two imports into it run one after
+-- the other and the source_id check in insert-imported-message holds.
+SELECT id, contact_id FROM conversations WHERE uuid = $1 FOR UPDATE;
+
+-- name: insert-imported-message
+-- omi: a historical message with its original time ($11). Nothing is inserted (no row) when the
+-- conversation already has a message with this source_id, so re-running an import is harmless.
+-- Status is final (received / sent), never pending, so the outgoing sender worker skips it.
+INSERT INTO conversation_messages (
+    "type", status, conversation_id, "content", text_content, sender_id, sender_type, private,
+    content_type, source_id, meta, created_at, updated_at
+)
+SELECT $1::message_type, $2::message_status, $3::bigint, $4::text, $5::text, $6::bigint,
+       $7::message_sender_type, FALSE, $8::content_type, $9::text, $10::jsonb, $11::timestamptz, $11::timestamptz
+WHERE NOT EXISTS (
+    SELECT 1 FROM conversation_messages WHERE conversation_id = $3::bigint AND source_id = $9::text
+)
+RETURNING id;
+
+-- name: update-conversation-last-message-if-newer
+-- omi: last message / last interaction of an import, only where the imported message is newer
+-- than the current one. Returns whether last_message changed (no row: nothing changed).
+-- $1=id, $2=preview, $3=sender_type, $4=sender_id, $5=created_at.
+UPDATE conversations SET
+    last_message = CASE WHEN last_message_at IS NULL OR last_message_at < $5 THEN $2 ELSE last_message END,
+    last_message_sender = CASE WHEN last_message_at IS NULL OR last_message_at < $5 THEN $3::message_sender_type ELSE last_message_sender END,
+    last_message_sender_id = CASE WHEN last_message_at IS NULL OR last_message_at < $5 THEN $4 ELSE last_message_sender_id END,
+    last_interaction = CASE WHEN last_interaction_at IS NULL OR last_interaction_at < $5 THEN $2 ELSE last_interaction END,
+    last_interaction_sender = CASE WHEN last_interaction_at IS NULL OR last_interaction_at < $5 THEN $3::message_sender_type ELSE last_interaction_sender END,
+    last_interaction_sender_id = CASE WHEN last_interaction_at IS NULL OR last_interaction_at < $5 THEN $4 ELSE last_interaction_sender_id END,
+    last_interaction_at = CASE WHEN last_interaction_at IS NULL OR last_interaction_at < $5 THEN $5 ELSE last_interaction_at END,
+    last_message_at = CASE WHEN last_message_at IS NULL OR last_message_at < $5 THEN $5 ELSE last_message_at END,
+    updated_at = NOW()
+WHERE id = $1
+  AND (last_message_at IS NULL OR last_message_at < $5 OR last_interaction_at IS NULL OR last_interaction_at < $5)
+RETURNING last_message_at = $5::timestamptz AS last_message_changed;
+
+-- name: backdate-imported-conversation
+-- omi: a conversation created for an import starts at its oldest imported message, so reports do
+-- not count imported history as new conversations of today.
+UPDATE conversations SET created_at = $2
+WHERE id = $1 AND created_at > $2 AND COALESCE((meta->>'omni_imported')::boolean, false);
