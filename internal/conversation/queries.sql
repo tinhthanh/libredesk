@@ -1086,11 +1086,13 @@ WHERE id = (SELECT contact_id FROM conversations WHERE uuid = $1);
 -- omi: a conversation for imported history (POST /api/v1/inboxes/{id}/conversations/import). No
 -- message and no last_message_at: imported messages set them. meta.omni_imported lets the import
 -- move created_at back to the oldest imported message. $1=contact_id, $2=inbox_id, $3=status name.
+-- subject is '' like a chat conversation from insert-conversation: the outgoing sender scans it
+-- into a string, so a NULL there stops every pending reply of the clinic.
 WITH st AS (
     SELECT id, category FROM conversation_statuses WHERE name = $3
 )
-INSERT INTO conversations (contact_id, status_id, inbox_id, reference_number, resolved_at, meta)
-SELECT $1, st.id, $2, generate_reference_number(''),
+INSERT INTO conversations (contact_id, status_id, inbox_id, subject, reference_number, resolved_at, meta)
+SELECT $1, st.id, $2, '', generate_reference_number(''),
        CASE WHEN st.category = 'resolved' THEN NOW() END,
        '{"omni_imported": true}'::jsonb
 FROM st

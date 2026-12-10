@@ -115,6 +115,22 @@ func TestImportMessages(t *testing.T) {
 		t.Fatalf("new conversation: status %s last_message_at %v messages %d", status, lastAt, nMessages)
 	}
 
+	// Nhân viên trả lời trong hội thoại nhập: vòng gửi phải đọc được tin pending (subject không NULL,
+	// kẻo cả hàng đợi của phòng khám kẹt ở "Đang gửi").
+	var replyConvID int
+	one(&replyConvID, `SELECT id FROM conversations WHERE uuid = $1`, uuid)
+	if _, err := db.Exec(`INSERT INTO conversation_messages (conversation_id, type, status, content, content_type, sender_id, sender_type)
+		VALUES ($1, 'outgoing', 'pending', 'Dạ', 'text', $2, 'agent')`, replyConvID, system); err != nil {
+		t.Fatal(err)
+	}
+	var pendingMsgs []models.Message
+	if err := q.GetOutgoingPendingMessages.Select(&pendingMsgs, pq.Array([]int{})); err != nil || len(pendingMsgs) != 1 {
+		t.Fatalf("pending reply in an imported conversation: %d %v", len(pendingMsgs), err)
+	}
+	if _, err := db.Exec(`DELETE FROM conversation_messages WHERE conversation_id = $1`, replyConvID); err != nil {
+		t.Fatal(err)
+	}
+
 	t1 := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 	t2, t3 := t1.Add(time.Minute), t1.Add(2*time.Minute)
 	msgs := []models.ImportMessage{
