@@ -119,8 +119,8 @@ func TestImportMessages(t *testing.T) {
 	// kẻo cả hàng đợi của phòng khám kẹt ở "Đang gửi").
 	var replyConvID int
 	one(&replyConvID, `SELECT id FROM conversations WHERE uuid = $1`, uuid)
-	if _, err := db.Exec(`INSERT INTO conversation_messages (conversation_id, type, status, content, content_type, sender_id, sender_type)
-		VALUES ($1, 'outgoing', 'pending', 'Dạ', 'text', $2, 'agent')`, replyConvID, system); err != nil {
+	if _, err := db.Exec(`INSERT INTO conversation_messages (conversation_id, type, status, content, text_content, content_type, sender_id, sender_type)
+		VALUES ($1, 'outgoing', 'pending', 'Dạ', 'Dạ', 'text', $2, 'agent')`, replyConvID, system); err != nil {
 		t.Fatal(err)
 	}
 	var pendingMsgs []models.Message
