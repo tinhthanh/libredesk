@@ -65,7 +65,8 @@ const RICH_ACTIONS = {
   link: 'conversation.omni.rich.openLink',
   contact: 'conversation.omni.rich.viewQr',
   location: 'conversation.omni.rich.openMap',
-  video: 'conversation.omni.rich.openVideo'
+  video: 'conversation.omni.rich.openVideo',
+  bank: 'conversation.omni.rich.viewCard'
 }
 
 export function richActionKey(kind) {

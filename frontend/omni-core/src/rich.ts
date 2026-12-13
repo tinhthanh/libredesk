@@ -218,6 +218,8 @@ export type RichKind =
   | 'friend'
   | 'video'
   | 'undecryptable'
+  | 'bank'
+  | 'reminder'
 
 export interface RichCard {
   kind: RichKind
@@ -245,8 +247,17 @@ const RICH_PREFIX: ReadonlyArray<readonly [RegExp, RichKind]> = [
   [/^🤝\s*/u, 'friend'],
   // Video quá lớn bot gửi dạng link: "🎬 ten.mp4 · 0:48 · 11.2 MB — xem & ghi chú review: URL · …".
   [/^🎬\s*/u, 'video'],
-  [/^⚠️?\s*Tin nhắn mã hóa/u, 'undecryptable']
+  [/^⚠️?\s*Tin nhắn mã hóa/u, 'undecryptable'],
+  // Thẻ Zalo "zinstant" (zca-js deploy/content.mjs): "💳 Tài khoản ngân hàng" + ngân hàng, số tài khoản, "Xem thẻ: URL";
+  // "⏰ Nhắc hẹn: <tiêu đề>" + giờ. Bản bot cũ ghi cả nhắc hẹn là "💳 Nhắc hẹn: %1$s – %2$s" (mẫu chưa điền).
+  [/^💳\s*(?=Nhắc hẹn)/u, 'reminder'],
+  [/^💳\s*/u, 'bank'],
+  [/^⏰\s*(?=Nhắc hẹn)/u, 'reminder']
 ]
+/** Dòng link tới thẻ đã render của Zalo. */
+const CARD_LINK = /^Xem thẻ:\s*/
+/** Mẫu Android của Zalo chưa điền ("%1$s – %2$s"). */
+const TEMPLATE_ARGS = /\s*%\d\$s(?:\s*[–-]\s*%\d\$s)*/g
 const URL_RE = /https?:\/\/\S+/
 
 // richCard: tin có cấu trúc (link, danh thiếp, bình chọn, vị trí, việc cần làm, cuộc gọi, lời mời kết bạn, video lớn,
@@ -263,8 +274,8 @@ export function richCard(message: MessageLike): RichCard | null {
   const title = kind === 'undecryptable' ? first.replace(/^⚠️?\s*/u, '') : first.replace(re, '')
   // URL có thể nằm cuối dòng tiêu đề ("📍 Vị trí https://…") hay ở dòng riêng.
   const all = [title, ...lines.slice(1)]
-  const url = all.map((l) => URL_RE.exec(l)?.[0]).find(Boolean) ?? null
-  let rest = lines.slice(1).filter((l) => l !== url)
+  let url = all.map((l) => URL_RE.exec(l)?.[0]).find(Boolean) ?? null
+  let rest = lines.slice(1).filter((l) => l !== url && !(url && CARD_LINK.test(l) && l.includes(url)))
   let head = (url ? title.replace(url, '') : title).trim() || title
   let pollAction = ''
   let options: string[] = []
@@ -282,6 +293,12 @@ export function richCard(message: MessageLike): RichCard | null {
       .trim()
     if (meta) rest = [meta, ...rest]
   }
+  if (kind === 'reminder') {
+    head = head.replace(/^Nhắc hẹn:?\s*/, '').replace(TEMPLATE_ARGS, '').trim()
+    // Thẻ nhắc hẹn đã render là dữ liệu nhị phân (không phải trang): không có gì để mở.
+    if (url && !/[?&]data=html\b/.test(url)) url = null
+  }
+  if (kind === 'bank') head = head.replace(/^Tài khoản ngân hàng$/, '')
   if (kind === 'friend') head = /«([\s\S]*)»/.exec(head)?.[1]?.trim() ?? ''
   if (kind === 'location' && /^Vị trí$/i.test(head) && rest.length) {
     head = rest[0] ?? ''
