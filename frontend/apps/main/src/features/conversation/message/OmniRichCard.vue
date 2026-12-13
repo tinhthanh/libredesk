@@ -62,8 +62,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  AlarmClock,
   ChartBar,
   Contact,
+  CreditCard,
   ExternalLink,
   Link,
   MapPin,
@@ -99,7 +101,9 @@ const ICONS = {
   call: Phone,
   friend: UserPlus,
   video: Video,
-  undecryptable: ShieldAlert
+  undecryptable: ShieldAlert,
+  bank: CreditCard,
+  reminder: AlarmClock
 }
 
 const icon = computed(() => (props.card.missed ? PhoneMissed : ICONS[props.card.kind] || Link))

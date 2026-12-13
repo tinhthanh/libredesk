@@ -102,6 +102,32 @@ describe('richCard', () => {
     expect(richCard(incoming('<p>⚠️ Tin nhắn mã hóa không giải mã được: xem trên Messenger</p>'))?.kind).toBe('undecryptable')
   })
 
+  it('reads Zalo bank account and reminder cards, old and new bot text', () => {
+    const group = { first_name: '👥 [Mayo x VetGo]', last_name: '' }
+    const bank = richCard(
+      incoming('<p>[HUYNH Alex]: 💳 Tài khoản ngân hàng<br>Ngân hàng MB Bank<br>Số tài khoản: 0358240006<br>Xem thẻ: https://zinst-stc.zadn.vn/static/x?data=html</p>', { author: group })
+    )
+    expect([bank?.kind, bank?.title, bank?.lines, bank?.url]).toEqual([
+      'bank',
+      '',
+      ['Ngân hàng MB Bank', 'Số tài khoản: 0358240006'],
+      'https://zinst-stc.zadn.vn/static/x?data=html'
+    ])
+    // Bot cũ: chỉ nhãn và link.
+    const oldBank = richCard(incoming('💳 Tài khoản ngân hàng\nXem thẻ: https://zinst-stc.zadn.vn/static/y?data=html'))
+    expect([oldBank?.kind, oldBank?.lines, oldBank?.url]).toEqual(['bank', [], 'https://zinst-stc.zadn.vn/static/y?data=html'])
+    const reminder = richCard(incoming('⏰ Nhắc hẹn: Lịch gia hạn phần mềm Vetgo\nThứ Tư, 09 tháng 12 lúc 09:00'))
+    expect([reminder?.kind, reminder?.title, reminder?.lines, reminder?.url]).toEqual([
+      'reminder',
+      'Lịch gia hạn phần mềm Vetgo',
+      ['Thứ Tư, 09 tháng 12 lúc 09:00'],
+      null
+    ])
+    // Bot cũ ghi nhắc hẹn là "💳 Nhắc hẹn: %1$s – %2$s" + link tới dữ liệu nhị phân: bỏ mẫu và link.
+    const oldReminder = richCard(incoming('<p>[Zalo]: 💳 Nhắc hẹn: %1$s – %2$s<br>Xem thẻ: https://zinst-stc.zadn.vn/static/3m/10709/abc</p>', { author: group }))
+    expect([oldReminder?.kind, oldReminder?.title, oldReminder?.lines, oldReminder?.url]).toEqual(['reminder', '', [], null])
+  })
+
   it('skips video labels with a file, notes, activities and plain text', () => {
     expect(richCard(incoming('<p>🎬 Video · 0:05</p>', { attachments: [{ name: 'v.mp4', content_type: 'video/mp4' }] }))).toBeNull()
     expect(richCard(note('<p>🔗 x</p>'))).toBeNull()
