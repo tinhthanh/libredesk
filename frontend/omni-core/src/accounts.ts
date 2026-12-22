@@ -7,6 +7,7 @@ import type {
   CanaryRunLike,
   ChannelAccountLike,
   ChannelGroupLike,
+  EgressViewLike,
   FbwebLoginLike
 } from './types'
 
@@ -265,4 +266,43 @@ export function installerErrorText(status: number, text: string | null | undefin
   const plain = body.trim()
   if (plain && plain.length < 300 && !plain.startsWith('<')) return plain
   return `HTTP ${status}`
+}
+
+// --- Ra mạng qua máy lễ tân (Facebook cá nhân, omi, D45) ---
+
+/** `none`: ra thẳng; `online`: qua máy lễ tân đang mở; `offline`: máy lễ tân tắt (tin Facebook tới trễ). */
+export type EgressStatus = 'none' | 'online' | 'offline'
+
+// egressStatus: tài khoản ra mạng qua đâu (gateway thêm `egress` vào tài khoản Facebook có cửa ra).
+export function egressStatus(account: ChannelAccountLike | null | undefined): EgressStatus {
+  if (!account?.egress?.branch) return 'none'
+  return account.egress.online ? 'online' : 'offline'
+}
+
+// egressBranch: tên chi nhánh tài khoản đang ra qua ('' là ra thẳng).
+export function egressBranch(account: ChannelAccountLike | null | undefined): string {
+  return account?.egress?.branch || ''
+}
+
+export interface EgressOption {
+  name: string
+  online: boolean
+  /** Số tài khoản Facebook đang ra qua chi nhánh (kể cả tài khoản đang xem nếu nó ở đó). */
+  used: number
+  max: number
+  /** Đã đủ chỗ: không chọn được cho tài khoản khác. */
+  full: boolean
+}
+
+// egressOptions: chi nhánh chọn được trong ô "Ra mạng qua" của một tài khoản đang ra qua `current`
+// ('' là ra thẳng). Chi nhánh đầy vẫn liệt kê (hiện "4/4"), chỉ chi nhánh của chính tài khoản là chọn được.
+export function egressOptions(view: EgressViewLike | null | undefined, current?: string | null): EgressOption[] {
+  const max = view?.max_per_branch && view.max_per_branch > 0 ? view.max_per_branch : 4
+  return (view?.branches || [])
+    .filter((b) => !!b?.name)
+    .map((b) => {
+      const name = b.name as string
+      const used = Math.max(0, b.accounts || 0)
+      return { name, online: !!b.online, used, max, full: used >= max && name !== (current || '') }
+    })
 }

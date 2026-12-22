@@ -72,12 +72,26 @@ export interface AccountHistoryItem {
   last_at?: string | null
 }
 
+/** Cửa ra của tài khoản Facebook qua máy lễ tân của một chi nhánh SMS (gateway, omi, D45). */
+export interface AccountEgressLike {
+  branch?: string | null
+  online?: boolean | null
+}
+
 export interface ChannelAccountLike {
   name?: string | null
   state?: string | null
   error?: AccountError | null
   profile?: { displayName?: string | null; connected_at?: string | null } | null
   history?: AccountHistoryItem[] | null
+  egress?: AccountEgressLike | null
+}
+
+/** Gateway GET /gw/fb-egress: chi nhánh SMS làm cửa ra được cho tài khoản Facebook. */
+export interface EgressViewLike {
+  available?: boolean | null
+  max_per_branch?: number | null
+  branches?: Array<{ name?: string | null; online?: boolean | null; accounts?: number | null }> | null
 }
 
 export interface ChannelGroupLike {

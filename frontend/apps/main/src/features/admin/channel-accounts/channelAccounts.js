@@ -26,7 +26,10 @@ export {
   pageSlug,
   loginPending,
   canaryChecks,
-  installerFilename
+  installerFilename,
+  egressStatus,
+  egressBranch,
+  egressOptions
 } from '@omni-core'
 
 // Account status -> badge variant and i18n key.
