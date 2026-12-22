@@ -8,6 +8,9 @@ import {
   canaryChecks,
   connectedAt,
   countAccountAlerts,
+  egressBranch,
+  egressOptions,
+  egressStatus,
   historyEntries,
   installerErrorText,
   installerFilename,
@@ -133,5 +136,35 @@ describe('Zalo OA, Fanpage Web, canary, installer', () => {
     expect(installerErrorText(500, 'boom')).toBe('boom')
     expect(installerErrorText(502, '<html>')).toBe('HTTP 502')
     expect(installerErrorText(503, null)).toBe('HTTP 503')
+  })
+})
+
+describe('egress through the reception computer', () => {
+  it('reads where a Facebook account leaves by', () => {
+    expect(egressStatus({ name: 'shop2' })).toBe('none')
+    expect(egressStatus({ egress: { branch: 'Q1', online: true } })).toBe('online')
+    expect(egressStatus({ egress: { branch: 'Q1', online: false } })).toBe('offline')
+    expect(egressStatus({ egress: { branch: '' } })).toBe('none')
+    expect(egressBranch({ egress: { branch: 'Q1' } })).toBe('Q1')
+    expect(egressBranch(null)).toBe('')
+  })
+
+  it('lists branches with how many accounts each carries, a full one only for its own', () => {
+    const view = {
+      available: true,
+      max_per_branch: 4,
+      branches: [
+        { name: 'Q1', online: true, accounts: 4 },
+        { name: 'Q2', online: false, accounts: 1 },
+        { name: '' }
+      ]
+    }
+    expect(egressOptions(view, '')).toEqual([
+      { name: 'Q1', online: true, used: 4, max: 4, full: true },
+      { name: 'Q2', online: false, used: 1, max: 4, full: false }
+    ])
+    expect(egressOptions(view, 'Q1')[0]?.full).toBe(false)
+    expect(egressOptions({ branches: [{ name: 'Q3' }] })[0]).toEqual({ name: 'Q3', online: false, used: 0, max: 4, full: false })
+    expect(egressOptions(null)).toEqual([])
   })
 })

@@ -66,6 +66,16 @@
                         {{ channel.label }} - {{ account.name }}
                         <span v-if="account.profile?.uid"> · {{ account.profile.uid }}</span>
                       </div>
+                      <!-- omnichannel: Facebook leaving by a branch's reception computer (D45) -->
+                      <div
+                        v-if="egressStatus(account) !== 'none'"
+                        class="text-xs mt-0.5"
+                        :class="egressStatus(account) === 'offline' ? 'text-orange-600' : 'text-muted-foreground'"
+                      >
+                        {{ egressStatus(account) === 'offline'
+                          ? t('admin.channelAccounts.egressOffline', { branch: egressBranch(account) })
+                          : t('admin.channelAccounts.egressVia', { branch: egressBranch(account) }) }}
+                      </div>
                       <div
                         v-if="accountReason(account)"
                         class="text-xs mt-0.5"
@@ -121,6 +131,30 @@
                         @update:checked="(on) => setCalls(account.name, on, true)"
                       />
                       {{ t('admin.channelAccounts.videoCalls') }}
+                    </label>
+                    <!-- omnichannel: Facebook account leaves by a branch's reception computer (gateway /gw/fb-egress, omi only) -->
+                    <label
+                      v-if="channel.channel === 'facebook' && egressView.available"
+                      class="flex items-center gap-2 text-xs text-muted-foreground"
+                      :title="t('admin.channelAccounts.egressHint', { max: egressView.max_per_branch || 4 })"
+                    >
+                      {{ t('admin.channelAccounts.egress') }}
+                      <select
+                        class="h-8 max-w-48 rounded-md border border-input bg-background px-2 text-xs"
+                        :value="egressBranch(account)"
+                        :disabled="busy === 'egress/' + account.name"
+                        @change="(e) => saveEgress(account, e.target.value, e.target)"
+                      >
+                        <option value="">{{ t('admin.channelAccounts.egressDirect') }}</option>
+                        <option
+                          v-for="b in egressOptions(egressView, egressBranch(account))"
+                          :key="b.name"
+                          :value="b.name"
+                          :disabled="b.full"
+                        >
+                          {{ b.name }} ({{ b.used }}/{{ b.max }}){{ b.online ? '' : ' - ' + t('admin.channelAccounts.egressBranchOff') }}
+                        </option>
+                      </select>
                     </label>
                     <!-- omnichannel: branch code of the account (gateway settings "branches"; hidden on older gateways) -->
                     <label
@@ -504,6 +538,9 @@ import {
   noBranchSettings,
   connectedAt,
   displayName,
+  egressBranch,
+  egressOptions,
+  egressStatus,
   errorMessage,
   fetchInstaller,
   historyEntries,
@@ -576,6 +613,36 @@ async function setCalls (name, on, video = false, channel = '') {
     toast(t('admin.channelAccounts.' + key, { name }))
   } catch (error) {
     toast(errorMessage(error), 'destructive')
+  } finally {
+    busy.value = ''
+  }
+}
+
+// Facebook ra mạng qua máy lễ tân của chi nhánh SMS (gateway /gw/fb-egress, omi, D45). Gateway cũ
+// (404) hay ngoài omi (available false): ẩn ô.
+const egressView = ref({ available: false, max_per_branch: 4, branches: [] })
+
+async function loadEgress () {
+  try {
+    const { data } = await api.getFacebookEgress()
+    egressView.value = data && typeof data === 'object' ? data : { available: false, branches: [] }
+  } catch {
+    egressView.value = { available: false, branches: [] }
+  }
+}
+
+async function saveEgress (account, branch, select) {
+  const current = egressBranch(account)
+  if (branch === current) return
+  busy.value = 'egress/' + account.name
+  try {
+    const { data } = await api.setFacebookEgress(account.name, branch)
+    toast(data?.message || t('admin.channelAccounts.egressSaved'))
+    // Máy triển khai tạo lại container trong khoảng một phút: đọc lại sau đó.
+    setTimeout(loadEgress, 60000)
+  } catch (error) {
+    toast(errorMessage(error), 'destructive')
+    if (select) select.value = current
   } finally {
     busy.value = ''
   }
@@ -963,6 +1030,7 @@ onMounted(() => {
   loadAccounts()
   loadCallSettings()
   loadBranchSettings()
+  loadEgress()
   listTimer = setInterval(loadAccounts, LIST_REFRESH_MS)
 })
 
